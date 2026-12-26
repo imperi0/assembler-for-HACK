@@ -4,8 +4,7 @@
 #include <unordered_map>
 #include <bitset>
 
-int address=0;
-std::unordered_map<std::string, std::string> destTable = {
+std::unordered_map<std::string, std::string> destTable={
     	{"", "000"}, 
 	{"M", "001"}, 
 	{"D", "010"}, 
@@ -16,7 +15,7 @@ std::unordered_map<std::string, std::string> destTable = {
 	{"AMD", "111"}
 };
 
-std::unordered_map<std::string, std::string> jumpTable = {
+std::unordered_map<std::string, std::string> jumpTable={
     	{"", "000"}, 
 	{"JGT", "001"}, 
 	{"JEQ", "010"}, 
@@ -27,7 +26,7 @@ std::unordered_map<std::string, std::string> jumpTable = {
 	{"JMP", "111"}
 };
 
-std::unordered_map<std::string, std::string> compTable = {
+std::unordered_map<std::string, std::string> compTable={
 	// A=0, uses A
     	{"0", "0101010"}, 
 	{"1", "0111111"}, 
@@ -60,6 +59,35 @@ std::unordered_map<std::string, std::string> compTable = {
 	{"D|M", "1010101"}
 };
 
+std::unordered_map<std::string, int> symbolTable={
+	{"R0", 0},
+	{"R1", 0},
+	{"R2", 0},
+	{"R3", 0},
+	{"R4", 0},
+	{"R5", 0},
+	{"R6", 0},
+	{"R7", 0},
+	{"R8", 0},
+	{"R9", 0},
+	{"R10", 0},
+	{"R11", 0},
+	{"R12", 0},
+	{"R13", 0},
+	{"R14", 0},
+	{"R15", 0},
+	{"SP", 0}, 
+	{"LCL", 1}, 
+	{"ARG", 2},
+	{"THIS", 3}, 
+	{"THAT", 4},
+	{"SCREEN", 16384}, 
+	{"KBD", 24576}
+};
+
+int romAddress=0;
+int nextAddress=16;
+
 std::string process(std::string s){
 	size_t skip=s.find("//");
 	if(skip!=-1){ 	//std::strings::npos
@@ -68,11 +96,20 @@ std::string process(std::string s){
 	std::erase_if(s, [](char c){
     		return c==' '||c=='\t'||c=='\r';
 	});
-	if(s.empty()){
+	if(s.empty()||s[0]=='('){
 		return "";
 	}
 	std::string ret="";
 	if(s[0]=='@'){  // A instruction
+		if(!((s[1]-'0')>=0 && (s[1]-'0')<=9)){
+			if(symbolTable.count(s.substr(1))){
+				s="@"+std::to_string(symbolTable[s.substr(1)]);
+			}else{
+				symbolTable[s.substr(1)]=nextAddress;
+				s="@"+std::to_string(nextAddress);
+				nextAddress++;
+			}
+		}
 		int value=std::stoi(s.substr(1));
     		ret=std::bitset<16>(value).to_string();
 	} else {	// C instruction
@@ -90,15 +127,34 @@ std::string process(std::string s){
 		}
 		comp=s.substr(compStart, compEnd-compStart);
 		ret="111"+compTable[comp]+destTable[dest]+jumpTable[jump];
-		std::cout << ret << std::endl << "Comp : " << compTable[comp] << " " << comp << std::endl;
+		// std::cout << ret << std::endl << "Comp : " << compTable[comp] << " " << comp << std::endl;
 	}
+	romAddress++;
 	return ret;
 }
 
+void resolveLabel(std::string s){
+	size_t skip=s.find("//");
+	if(skip!=-1){
+		s.erase(skip);
+	}
+	std::erase_if(s, [](char c){
+		return c==' '||c=='\t'||c=='\r';
+	});
+	if(s.empty()){
+		return;
+	}
+	if(s[0]=='('){	// This is for label
+		std::string label=s.substr(1,s.size()-2);
+		symbolTable[label]=romAddress;
+	}else{		// This is for instruction
+		romAddress++;
+	}
+}
 
 int main(){
 	std::string fileName;
-	std::cin >> fileName;
+	std::getline(std::cin, fileName);
 	std::ifstream f1(fileName);
 	std::ofstream f2("pgm.hack");
 	if(!f1.is_open()){
@@ -110,6 +166,11 @@ int main(){
 		return 1;
 	}
 	std::string s;
+	while(std::getline(f1, s)){
+		resolveLabel(s);
+	}
+	f1.clear();
+	f1.seekg(0, std::ios::beg);
 	while(std::getline(f1, s)){
 		s=process(s);
 		if(s.empty()){
